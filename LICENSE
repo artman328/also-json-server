@@ -1,14 +1,17 @@
 Artman's Modified json-server License, version 1.0
 
-Copyright (C) [2024] Artman Tao
+Copyright (C) 2024 Artman Tao
 
 Licensor: Artman
 
 Software: Artman's Modified json-server
 
+This software is a fork of json-server (https://github.com/typicode/json-server).
+The upstream copyright and license notices apply to the portions derived from it.
+
 Use Limitation: 2 users
 
-License Grant. Licensor hereby grants to each recipient of [Your Name]'s Modified json-server ("you") a non-exclusive, non-transferable, royalty-free, and fully-paid-up license, under all of the Licensor's copyright and patent rights, to use, copy, distribute, prepare derivative works of, publicly perform, and display the Software, subject to the Use Limitation and the conditions set forth below.
+License Grant. Licensor hereby grants to each recipient of Artman's Modified json-server ("you") a non-exclusive, non-transferable, royalty-free, and fully-paid-up license, under all of the Licensor's copyright and patent rights, to use, copy, distribute, prepare derivative works of, publicly perform, and display the Software, subject to the Use Limitation and the conditions set forth below.
 
 Use Limitation. The license granted above allows use by up to the number of users per entity set forth above (the "Use Limitation"). For determining the number of users, "you" includes all affiliates, meaning legal entities controlling, controlled by, or under common control with you. If you exceed the Use Limitation, your use is subject to payment of Licensor's then-current list price for licenses.
 

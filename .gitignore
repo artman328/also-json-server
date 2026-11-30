@@ -1,9 +1,24 @@
 **/*.log
 .DS_Store
 .idea
+.env
+.env.*
+!.env.example
+
+# Build output
 lib
+dist
+
+# Dependencies
 node_modules
+
+# Local artifacts
 public/output.css
 tmp
 also-json-server-test-db.json5
 *.http
+*.tgz
+coverage
+
+# WorkBuddy project data
+.workbuddy

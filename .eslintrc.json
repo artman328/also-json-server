@@ -1,7 +1,11 @@
 {
   "extends": "@typicode",
-  "env":{
-    "browser": true,
-    "node": true
-  }
+  "parserOptions": {
+    "project": ["./tsconfig.json", "./tsconfig.eslint.json"]
+  },
+  "env": {
+    "node": true,
+    "es2022": true
+  },
+  "ignorePatterns": ["lib/**", "dist/**", "public/**", "views/**"]
 }

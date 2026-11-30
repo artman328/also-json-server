@@ -13,8 +13,8 @@ import { Data } from './service.js'
 type Test = {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   method: HTTPMethods
-  url: string,
-  body?: object, 
+  url: string
+  body?: object
   statusCode: number
 }
 
@@ -40,11 +40,11 @@ db.data = {
   posts: [{ id: '1', title: 'foo' }],
   comments: [{ id: '1', postId: '1' }],
   object: { f1: 'foo' },
-  contacts: [{id:"1",name:"Tracy",mobile:"(555)5417-0987"}],
-  groups:[{id:"1",name:"collegue"}],
-  contacts_groups:[{id:"1",contactId:"1",groupId:"1"}],
+  contacts: [{ id: '1', name: 'Tracy', mobile: '(555)5417-0987' }],
+  groups: [{ id: '1', name: 'collegue' }],
+  contacts_groups: [{ id: '1', contactId: '1', groupId: '1' }],
 }
-const app = createApp(db, { static: [tmpDir] },false,'',false,"")
+const app = createApp(db, { static: [tmpDir] }, false, '', false, '')
 
 await new Promise<void>((resolve, reject) => {
   try {
@@ -75,7 +75,6 @@ await test('createApp', async (t) => {
   const CONTACT_WITH_GROUPS = '/contacts/1?_embed=groups'
   const GROUP_WITH_CONTACTS = '/groups/1?_embed=contacts'
 
-
   const arr: Test[] = [
     // Static
     { method: 'GET', url: '/', statusCode: 200 },
@@ -96,41 +95,129 @@ await test('createApp', async (t) => {
     { method: 'GET', url: OBJECT, statusCode: 200 },
     { method: 'GET', url: OBJECT_1, statusCode: 404 },
     { method: 'GET', url: NOT_FOUND, statusCode: 404 },
-    { method: 'GET', url: CONTACTS, statusCode: 200},
-    { method: 'GET', url: GROUPS, statusCode: 200},
-    { method: 'GET', url: CONTACTS_WITH_GROUPS, statusCode: 200},
-    { method: 'GET', url: GROUPS_WITH_CONTACTS, statusCode: 200},
-    { method: 'GET', url: CONTACT_WITH_GROUPS, statusCode: 200},
-    { method: 'GET', url: GROUP_WITH_CONTACTS, statusCode: 200},
-  
+    { method: 'GET', url: CONTACTS, statusCode: 200 },
+    { method: 'GET', url: GROUPS, statusCode: 200 },
+    { method: 'GET', url: CONTACTS_WITH_GROUPS, statusCode: 200 },
+    { method: 'GET', url: GROUPS_WITH_CONTACTS, statusCode: 200 },
+    { method: 'GET', url: CONTACT_WITH_GROUPS, statusCode: 200 },
+    { method: 'GET', url: GROUP_WITH_CONTACTS, statusCode: 200 },
 
-
-    { method: 'POST', url: POSTS, body:{title:"post title"}, statusCode: 201 },
-    { method: 'POST', url: POSTS, body:{}, statusCode: 400 },
+    {
+      method: 'POST',
+      url: POSTS,
+      body: { title: 'post title' },
+      statusCode: 201,
+    },
+    { method: 'POST', url: POSTS, body: {}, statusCode: 400 },
     { method: 'POST', url: POSTS, statusCode: 400 },
-    { method: 'POST', url: POST_1, body:{title:"post title"}, statusCode: 404 },
-    { method: 'POST', url: POST_NOT_FOUND, body:{title:"post title"}, statusCode: 404 },
-    { method: 'POST', url: OBJECT, body:{title:"post title"}, statusCode: 400 },
-    { method: 'POST', url: OBJECT_1, body:{title:"post title"}, statusCode: 404 },
-    { method: 'POST', url: NOT_FOUND, body:{title:"post title"}, statusCode: 404 },
+    {
+      method: 'POST',
+      url: POST_1,
+      body: { title: 'post title' },
+      statusCode: 404,
+    },
+    {
+      method: 'POST',
+      url: POST_NOT_FOUND,
+      body: { title: 'post title' },
+      statusCode: 404,
+    },
+    {
+      method: 'POST',
+      url: OBJECT,
+      body: { title: 'post title' },
+      statusCode: 400,
+    },
+    {
+      method: 'POST',
+      url: OBJECT_1,
+      body: { title: 'post title' },
+      statusCode: 404,
+    },
+    {
+      method: 'POST',
+      url: NOT_FOUND,
+      body: { title: 'post title' },
+      statusCode: 404,
+    },
 
-    { method: 'PUT', url: POSTS, body:{title:"post title"}, statusCode: 404 },
-    { method: 'PUT', url: POSTS, body:{}, statusCode: 400 },
+    {
+      method: 'PUT',
+      url: POSTS,
+      body: { title: 'post title' },
+      statusCode: 404,
+    },
+    { method: 'PUT', url: POSTS, body: {}, statusCode: 400 },
     { method: 'PUT', url: POSTS, statusCode: 400 },
-    { method: 'PUT', url: POST_1, body:{title:"post title"}, statusCode: 200 },
-    { method: 'PUT', url: OBJECT, body:{title:"post title"}, statusCode: 200 },
-    { method: 'PUT', url: OBJECT_1, body:{title:"post title"}, statusCode: 404 },
-    { method: 'PUT', url: POST_NOT_FOUND, body:{title:"post title"}, statusCode: 404 },
-    { method: 'PUT', url: NOT_FOUND, body:{title:"post title"}, statusCode: 404 },
+    {
+      method: 'PUT',
+      url: POST_1,
+      body: { title: 'post title' },
+      statusCode: 200,
+    },
+    {
+      method: 'PUT',
+      url: OBJECT,
+      body: { title: 'post title' },
+      statusCode: 200,
+    },
+    {
+      method: 'PUT',
+      url: OBJECT_1,
+      body: { title: 'post title' },
+      statusCode: 404,
+    },
+    {
+      method: 'PUT',
+      url: POST_NOT_FOUND,
+      body: { title: 'post title' },
+      statusCode: 404,
+    },
+    {
+      method: 'PUT',
+      url: NOT_FOUND,
+      body: { title: 'post title' },
+      statusCode: 404,
+    },
 
-    { method: 'PATCH', url: POSTS, body:{title:"post title"}, statusCode: 404 },
-    { method: 'PATCH', url: POSTS, body:{}, statusCode: 400 },
+    {
+      method: 'PATCH',
+      url: POSTS,
+      body: { title: 'post title' },
+      statusCode: 404,
+    },
+    { method: 'PATCH', url: POSTS, body: {}, statusCode: 400 },
     { method: 'PATCH', url: POSTS, statusCode: 400 },
-    { method: 'PATCH', url: POST_1, body:{title:"post title"}, statusCode: 200 },
-    { method: 'PATCH', url: OBJECT, body:{title:"post title"}, statusCode: 200 },
-    { method: 'PATCH', url: OBJECT_1, body:{title:"post title"}, statusCode: 404 },
-    { method: 'PATCH', url: POST_NOT_FOUND, body:{title:"post title"}, statusCode: 404 },
-    { method: 'PATCH', url: NOT_FOUND, body:{title:"post title"}, statusCode: 404 },
+    {
+      method: 'PATCH',
+      url: POST_1,
+      body: { title: 'post title' },
+      statusCode: 200,
+    },
+    {
+      method: 'PATCH',
+      url: OBJECT,
+      body: { title: 'post title' },
+      statusCode: 200,
+    },
+    {
+      method: 'PATCH',
+      url: OBJECT_1,
+      body: { title: 'post title' },
+      statusCode: 404,
+    },
+    {
+      method: 'PATCH',
+      url: POST_NOT_FOUND,
+      body: { title: 'post title' },
+      statusCode: 404,
+    },
+    {
+      method: 'PATCH',
+      url: NOT_FOUND,
+      body: { title: 'post title' },
+      statusCode: 404,
+    },
 
     { method: 'DELETE', url: POSTS, statusCode: 404 },
     { method: 'DELETE', url: POST_1, statusCode: 200 },
@@ -142,18 +229,18 @@ await test('createApp', async (t) => {
 
   for (const tc of arr) {
     await t.test(`${tc.method} ${tc.url}`, async () => {
-      let response:Response
-      if(tc.method==="GET"){
+      let response: Response
+      if (tc.method === 'GET') {
         response = await fetch(`http://localhost:${port}${tc.url}`, {
           method: tc.method,
-        })        
-      }else{
+        })
+      } else {
         response = await fetch(`http://localhost:${port}${tc.url}`, {
           method: tc.method,
-          headers:{'Content-type':"application/json"},
-          body: JSON.stringify(tc.body)
-        })       
-      }      
+          headers: { 'Content-type': 'application/json' },
+          body: JSON.stringify(tc.body),
+        })
+      }
       assert.equal(
         response.status,
         tc.statusCode,
@@ -161,4 +248,235 @@ await test('createApp', async (t) => {
       )
     })
   }
+})
+
+// ---------------------------------------------------------------------------
+// Regression tests: these used to pass on status codes alone while the payload
+// was wrong, so they assert bodies now.
+// ---------------------------------------------------------------------------
+
+async function listen(app: ReturnType<typeof createApp>): Promise<string> {
+  const port = await getPort()
+  await new Promise<void>((resolve) => {
+    const server = app.listen(port, () => {
+      resolve()
+    })
+    test.after(() => {
+      server.close()
+    })
+  })
+  return `http://localhost:${port}`
+}
+
+const JSON_HEADERS = { 'Content-type': 'application/json' }
+
+// --- body / shape regressions on a plain (no auth) app ---------------------
+
+const shapeDb = new Low<Data>(new Memory<Data>(), {})
+shapeDb.data = {
+  posts: [{ id: 1, title: 'foo', tags: [] }],
+  object: { f1: 'foo', f2: 'bar' },
+}
+const shapeBase = await listen(createApp(shapeDb, {}, false, '', false, ''))
+
+await test('PATCH a top-level object merges the body, it does not nest it', async () => {
+  const response = await fetch(`${shapeBase}/object`, {
+    method: 'PATCH',
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ f2: 'baz' }),
+  })
+  const body = (await response.json()) as Record<string, unknown>
+
+  assert.equal(response.status, 200)
+  assert.deepEqual(body, { f1: 'foo', f2: 'baz' })
+  assert.equal(
+    body['item'],
+    undefined,
+    'must not store the old object under "item"',
+  )
+})
+
+await test('POST accepts array and *Id fields that are not relations', async () => {
+  const response = await fetch(`${shapeBase}/posts`, {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: JSON.stringify({
+      title: 'with tags',
+      tags: ['a', 'b'],
+      externalId: 'x',
+    }),
+  })
+  const body = (await response.json()) as Record<string, unknown>
+
+  assert.equal(
+    response.status,
+    201,
+    'arrays/unknown *Id fields must not be rejected',
+  )
+  assert.deepEqual(body['tags'], ['a', 'b'])
+  assert.equal(body['externalId'], 'x')
+})
+
+await test('a string id is stored as a number', async () => {
+  const response = await fetch(`${shapeBase}/posts`, {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ id: '42', title: 'explicit id' }),
+  })
+  const body = (await response.json()) as Record<string, unknown>
+
+  assert.equal(response.status, 201)
+  assert.equal(body['id'], 42, 'ids are integers everywhere')
+})
+
+await test('a malformed JSON body is a 400, not a 500', async () => {
+  const response = await fetch(`${shapeBase}/posts`, {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: '{bad json',
+  })
+  const body = (await response.json()) as Record<string, unknown>
+
+  assert.equal(response.status, 400)
+  assert.equal(body['statusCode'], 400)
+})
+
+await test('an unknown route answers a JSON 404', async () => {
+  const response = await fetch(`${shapeBase}/no/such/route`)
+  const body = (await response.json()) as Record<string, unknown>
+
+  assert.equal(response.status, 404)
+  assert.equal(body['statusCode'], 404)
+})
+
+// --- --return-object regressions ------------------------------------------
+
+const objectDb = new Low<Data>(new Memory<Data>(), {})
+objectDb.data = { object: { f1: 'foo' }, posts: [{ id: 1, title: 'a' }] }
+const objectBase = await listen(createApp(objectDb, {}, false, '', true, ''))
+
+await test('-o mode returns statusCode (camelCase) for an object PATCH', async () => {
+  const response = await fetch(`${objectBase}/object`, {
+    method: 'PATCH',
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ f2: 'b' }),
+  })
+  const body = (await response.json()) as Record<string, unknown>
+
+  assert.equal(response.status, 200)
+  assert.equal(body['statusCode'], 200)
+  assert.equal(body['StatusCode'], undefined, 'no capital-S typo')
+  assert.deepEqual(body['data'], { f1: 'foo', f2: 'b' })
+})
+
+// --- auth regressions ------------------------------------------------------
+
+const authDb = new Low<Data>(new Memory<Data>(), {})
+authDb.data = {
+  users: [
+    { id: 1, username: 'u', password: 'p', token: null, name: 'Real Name' },
+  ],
+  posts: [{ id: 1, title: 'foo' }],
+}
+const authBase = await listen(createApp(authDb, {}, true, '', false, ''))
+
+await test('auth: no token is a 401', async () => {
+  const response = await fetch(`${authBase}/posts`)
+  assert.equal(response.status, 401)
+})
+
+await test('auth: a query string containing "/auth/login" does not bypass it', async () => {
+  const response = await fetch(`${authBase}/posts/1?x=/auth/login`)
+  assert.equal(response.status, 401, 'this used to leak data without a token')
+})
+
+await test('auth: CORS preflight is not blocked by the auth check', async () => {
+  const response = await fetch(`${authBase}/posts`, {
+    method: 'OPTIONS',
+    headers: {
+      origin: 'http://localhost:5173',
+      'access-control-request-method': 'POST',
+      'access-control-request-headers': 'authorization,content-type',
+    },
+  })
+
+  assert.ok(
+    response.status < 300,
+    `preflight must not 401, got ${response.status}`,
+  )
+  assert.equal(response.headers.get('access-control-allow-origin'), '*')
+  assert.match(
+    response.headers.get('access-control-allow-headers') ?? '',
+    /authorization/i,
+    'a browser cannot send Authorization without it being allowed',
+  )
+})
+
+await test('auth: a wrong password is a 401 at the HTTP level', async () => {
+  const response = await fetch(`${authBase}/auth/login`, {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ username: 'u', password: 'nope' }),
+  })
+  const body = (await response.json()) as Record<string, unknown>
+
+  assert.equal(response.status, 401)
+  assert.equal(body['statusCode'], 401)
+})
+
+let token = ''
+
+await test('auth: login returns a token and never echoes the password', async () => {
+  const response = await fetch(`${authBase}/auth/login`, {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ username: 'u', password: 'p' }),
+  })
+  const body = (await response.json()) as { user: Record<string, unknown> }
+
+  assert.equal(response.status, 200)
+  assert.equal(body.user['password'], undefined, 'password must not be echoed')
+  assert.equal(body.user['name'], 'Real Name')
+  assert.equal(typeof body.user['token'], 'string')
+  token = String(body.user['token'])
+  assert.ok(token.length >= 32)
+})
+
+await test('auth: a valid token passes, in header and in ?_token=', async () => {
+  const byHeader = await fetch(`${authBase}/posts`, {
+    headers: { authorization: `Bearer ${token}` },
+  })
+  assert.equal(byHeader.status, 200)
+
+  const byQuery = await fetch(`${authBase}/posts?_token=${token}`)
+  assert.equal(byQuery.status, 200)
+
+  const body = (await byQuery.json()) as Array<Record<string, unknown>>
+  assert.equal(
+    body.length,
+    1,
+    `_token must not be treated as a filter: ${JSON.stringify(body)}`,
+  )
+})
+
+await test('auth: logout only clears the token, it keeps the rest of the record', async () => {
+  const response = await fetch(`${authBase}/auth/logout`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}` },
+  })
+  assert.equal(response.status, 200)
+
+  const users = authDb.data['users'] as Array<Record<string, unknown>>
+  assert.equal(users[0]?.['username'], 'u')
+  assert.equal(
+    users[0]?.['name'],
+    'Real Name',
+    'logout must not wipe other fields',
+  )
+  assert.equal(users[0]?.['token'], null)
+
+  const after = await fetch(`${authBase}/posts`, {
+    headers: { authorization: `Bearer ${token}` },
+  })
+  assert.equal(after.status, 401, 'the old token must be rejected')
 })

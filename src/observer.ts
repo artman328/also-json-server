@@ -2,17 +2,20 @@ import { Adapter } from 'lowdb'
 
 // Lowdb adapter to observe read/write events
 export class Observer<T> {
-  #adapter
+  #adapter: Adapter<T>
 
   onReadStart = function () {
     return
   }
+
   onReadEnd: (data: T | null) => void = function () {
     return
   }
+
   onWriteStart = function () {
     return
   }
+
   onWriteEnd = function () {
     return
   }
@@ -30,7 +33,13 @@ export class Observer<T> {
 
   async write(arg: T) {
     this.onWriteStart()
-    await this.#adapter.write(arg)
-    this.onWriteEnd()
+    try {
+      await this.#adapter.write(arg)
+    } finally {
+      // Must run on failure too. A write that throws used to leave
+      // `writing === true` forever, which silently disabled the file watcher
+      // for the rest of the process lifetime.
+      this.onWriteEnd()
+    }
   }
 }

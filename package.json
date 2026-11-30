@@ -1,45 +1,55 @@
 {
   "name": "also-json-server",
-  "version": "0.1.14",
-  "description": "A fork of json-server",
+  "version": "0.2.0",
+  "description": "A fork of json-server with many-to-many relationships, auth and latency simulation",
   "type": "module",
   "bin": {
     "also-json-server": "lib/bin.js"
   },
-  "types": "lib",
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
   "files": [
     "lib",
     "views"
   ],
   "engines": {
-    "node": ">=18.3"
+    "node": ">=20.6"
   },
   "scripts": {
     "dev": "tsx watch src/bin.ts fixtures/db.json",
     "build": "rm -rf lib && tsc",
     "test": "node --import tsx/esm --test src/*.test.ts",
+    "typecheck": "tsc --noEmit",
     "lint": "eslint src --ext .ts --ignore-path .gitignore",
+    "lint:fix": "eslint src --ext .ts --ignore-path .gitignore --fix",
     "prepare": "husky",
     "prepublishOnly": "npm run build"
   },
-  "keywords": [],
+  "keywords": [
+    "json",
+    "json-server",
+    "mock",
+    "rest",
+    "api",
+    "fake"
+  ],
   "author": "artman <artman328@gmail.com>",
   "license": "SEE LICENSE IN ./LICENSE",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/artman328/also-json-server.git"
   },
+  "bugs": {
+    "url": "https://github.com/artman328/also-json-server/issues"
+  },
+  "homepage": "https://github.com/artman328/also-json-server#readme",
   "devDependencies": {
     "@sindresorhus/tsconfig": "^5.0.0",
-    "@tailwindcss/typography": "^0.5.10",
     "@types/node": "^20.11.7",
     "@typicode/eslint-config": "^1.2.0",
-    "chai": "^5.1.1",
-    "chai-http": "^4.4.0",
-    "concurrently": "^8.2.2",
+    "eslint": "^8.57.0",
     "get-port": "^7.0.0",
     "husky": "^9.0.6",
-    "mocha": "^10.4.0",
     "tempy": "^3.1.0",
     "tsx": "^4.7.0",
     "type-fest": "^4.10.1",
@@ -55,7 +65,6 @@
     "inflection": "^3.0.0",
     "json5": "^2.2.3",
     "lowdb": "^7.0.1",
-    "milliparsec": "^2.3.0",
     "sirv": "^2.0.4",
     "sort-on": "^6.0.0"
   }

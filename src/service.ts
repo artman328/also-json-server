@@ -1,740 +1,762 @@
-//import { randomBytes } from "node:crypto";
+import { getProperty } from 'dot-prop'
+import inflection from 'inflection'
+import { Low } from 'lowdb'
+import sortOn from 'sort-on'
 
-import { getProperty } from "dot-prop";
-import inflection from "inflection";
-import { Low } from "lowdb";
-import sortOn from "sort-on";
+export type Item = Record<string, unknown>
 
-export type Item = Record<string, unknown>;
-
-export type Data = Record<string, Item[] | Item>;
+export type Data = Record<string, Item[] | Item>
 
 export function isItem(obj: unknown): obj is Item {
-  return typeof obj === "object" && obj !== null;
+  return typeof obj === 'object' && obj !== null
 }
 
 export function isData(obj: unknown): obj is Record<string, Item[]> {
-  if (typeof obj !== "object" || obj === null) {
-    return false;
+  if (typeof obj !== 'object' || obj === null) {
+    return false
   }
 
-  const data = obj as Record<string, unknown>;
+  const data = obj as Record<string, unknown>
   return Object.values(data).every(
-    (value) => Array.isArray(value) && value.every(isItem)
-  );
+    (value) => Array.isArray(value) && value.every((item) => isItem(item)),
+  )
 }
 
 export function isEmptyObject(obj: object): boolean {
-  for (let key in obj) {
-    if (obj.hasOwnProperty(key)) {
-      return false; // Object has at least one own property
-    }
-  }
-  return true; // Object has no own properties
+  return Object.keys(obj).length === 0
 }
 
-export function idExists(items: Item[], id: string): boolean {
-  let exists = false;
-  for (let item of items) {
-    if (item["id"]?.toString() === id?.toString()) {
-      exists = true;
-      break;
-    }
+// Ids are integers by design, but data files in the wild carry them as strings
+// ("1") or even numbers as strings. Compare on the string form so that a
+// foreign key is matched no matter how it was written.
+function sameId(left: unknown, right: unknown): boolean {
+  if (left === undefined || left === null) return false
+  if (right === undefined || right === null) return false
+  return String(left) === String(right)
+}
+
+function toId(value: unknown): number | undefined {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : undefined
   }
-  return exists;
+
+  const parsed = Number.parseInt(String(value), 10)
+  return Number.isFinite(parsed) ? parsed : undefined
+}
+
+export function idExists(items: Item[], id: unknown): boolean {
+  if (id === undefined || id === null) return false
+  return items.some((item) => sameId(item['id'], id))
 }
 
 enum Condition {
-  lt = "lt",
-  lte = "lte",
-  gt = "gt",
-  gte = "gte",
-  ne = "ne",
-  default = "",
+  lt = 'lt',
+  lte = 'lte',
+  gt = 'gt',
+  gte = 'gte',
+  ne = 'ne',
+  default = '',
 }
 
 function isCondition(value: string): value is Condition {
-  return Object.values<string>(Condition).includes(value);
+  return Object.values<string>(Condition).includes(value)
 }
 
 export type PaginatedItems = {
-  first: number;
-  prev: number | null;
-  next: number | null;
-  last: number;
-  pages: number;
-  items: number;
-  data: Item[];
-};
+  first: number
+  prev: number | null
+  next: number | null
+  last: number
+  pages: number
+  items: number
+  data: Item[]
+}
 
 function ensureArray(arg: string | string[] = []): string[] {
-  return Array.isArray(arg) ? arg : [arg];
+  return Array.isArray(arg) ? arg : [arg]
 }
 
 function embed(db: Low<Data>, name: string, item: Item, related: string): Item {
-  if (inflection.singularize(related) === related) { // like ?_embed=post
-    const relatedData = db.data[inflection.pluralize(related)] as Item[];
-    if (!relatedData) {
-      return item;
+  // like ?_embed=post (one-to-many, from the "many" side)
+  if (inflection.singularize(related) === related) {
+    const relatedData = db.data[inflection.pluralize(related)]
+    if (!Array.isArray(relatedData)) {
+      return item
     }
-    const foreignKey = `${related}Id`;
-    const relatedItem = relatedData.find((relatedItem: Item) => {
-      return relatedItem["id"] === item[foreignKey];
-    });
-    return { ...item, [related]: relatedItem };
+
+    const foreignKey = `${related}Id`
+    const relatedItem = relatedData.find((candidate) =>
+      sameId(candidate['id'], item[foreignKey]),
+    )
+    return { ...item, [related]: relatedItem }
   }
-  
-  // many-2-many: Try to get ${related} property in ${name}
-  const relatedProperty = `${related}`;
-  if (item[relatedProperty] && Array.isArray(item[relatedProperty])) {
-    // If the ${name} object has a property named ${related}, which should be an array of IDs
-    const relatedIds = new Set(item[relatedProperty] as string[]);
-    const relatedItems = (db.data[related] as Item[]).filter(
-      (relatedItem: Item) => relatedIds.has(relatedItem["id"] as string)
-    );
-    return { ...item, [related]: relatedItems };
+
+  // many-to-many: the item itself holds an array of related ids
+  const relatedProperty = related
+  const ownIds = item[relatedProperty]
+  if (Array.isArray(ownIds)) {
+    const relatedData = db.data[related]
+    if (!Array.isArray(relatedData)) {
+      return item
+    }
+
+    const wanted = new Set(ownIds.map((id) => String(id)))
+    const relatedItems = relatedData.filter((candidate) =>
+      wanted.has(String(candidate['id'])),
+    )
+    return { ...item, [related]: relatedItems }
   }
-  // many-2-many: Try to find ${name} property in ${related}
-  const _relatedItems = db.data[related] as Item[];
-  if (_relatedItems) {
-    let relatedItems: (Item | undefined)[] = [];
-    _relatedItems.forEach((e) => {
-      if (
-        e[name] &&
-        (e[name] as Array<string>).includes(item["id"] as string)
-      ) {
-        relatedItems.push(e);
-      }
-    });
+
+  // many-to-many: the related side holds an array of this item's ids
+  const reverseData = db.data[related]
+  if (Array.isArray(reverseData)) {
+    const relatedItems = reverseData.filter(
+      (candidate) =>
+        Array.isArray(candidate[name]) &&
+        (candidate[name] as unknown[]).some((id) => sameId(id, item['id'])),
+    )
     if (relatedItems.length > 0) {
-      let _items = structuredClone(relatedItems);
-      _items.forEach((e) => {
-        if (e) delete e[name];
-      });
-      return { ...item, [related]: _items };
+      const cleaned = structuredClone(relatedItems)
+      for (const candidate of cleaned) {
+        delete candidate[name]
+      }
+
+      return { ...item, [related]: cleaned }
     }
   }
-  // proceed with original logic
-  const relatedData = db.data[related] as Item[];
-  if (!relatedData) {
-    return item;
+
+  // one-to-many: the related side holds a foreign key pointing at this item
+  const relatedData = db.data[related]
+  if (!Array.isArray(relatedData)) {
+    return item
   }
 
-  const foreignKey = `${inflection.singularize(name)}Id`;
-  const relatedItems = relatedData.filter(
-    (relatedItem: Item) => relatedItem[foreignKey] === item["id"]
-  );
+  const foreignKey = `${inflection.singularize(name)}Id`
+  const relatedItems = relatedData.filter((candidate) =>
+    sameId(candidate[foreignKey], item['id']),
+  )
 
-  return { ...item, [related]: relatedItems };
+  return { ...item, [related]: relatedItems }
 }
 
 function nullifyForeignKey(db: Low<Data>, name: string, id: string) {
-  const foreignKey = `${inflection.singularize(name)}Id`;
+  const foreignKey = `${inflection.singularize(name)}Id`
 
-  Object.entries(db.data).forEach(([key, items]) => {
-    // Skip
-    if (key === name) return;
+  for (const [key, items] of Object.entries(db.data)) {
+    // Skip the collection we just deleted from
+    if (key === name) continue
+    if (!Array.isArray(items)) continue
 
-    // Nullify
-    if (Array.isArray(items)) {
-      items.forEach((item) => {
-        if (item[foreignKey] === parseInt(id)) {
-          item[foreignKey] = null;
-        }
-      });
+    for (const item of items) {
+      if (sameId(item[foreignKey], id)) {
+        item[foreignKey] = null
+      }
     }
-  });
+  }
 }
 
 function deleteManyToManyRel(db: Low<Data>, name: string, id: string) {
-  Object.entries(db.data).forEach(([_key, items]) => {
-    if (Array.isArray(items)) {
-      let _ids: number[] = [];
-      items.forEach((e: Item) => {
-        if (e[name] && Array.isArray(e[name])) {
-          _ids = (e[name] as Array<number>).filter(
-            (_id) => _id !== parseInt(id)
-          );
-          e[name] = _ids;
-        }
-      });
+  for (const items of Object.values(db.data)) {
+    if (!Array.isArray(items)) continue
+
+    for (const item of items) {
+      const value = item[name]
+      if (!Array.isArray(value)) continue
+
+      item[name] = value.filter((relatedId) => !sameId(relatedId, id))
     }
-  });
+  }
 }
 
 function deleteDependents(db: Low<Data>, name: string, dependents: string[]) {
-  const foreignKey = `${inflection.singularize(name)}Id`;
+  const foreignKey = `${inflection.singularize(name)}Id`
 
-  Object.entries(db.data).forEach(([key, items]) => {
-    // Skip
-    if (key === name || !dependents.includes(key)) return;
+  for (const [key, items] of Object.entries(db.data)) {
+    if (key === name || !dependents.includes(key)) continue
+    if (!Array.isArray(items)) continue
 
-    // Delete if foreign key is null
-    if (Array.isArray(items)) {
-      db.data[key] = items.filter((item) => item[foreignKey] !== null);
-    }
-  });
-}
-
-// function randomId(): string {
-//   return randomBytes(4).toString("hex");
-// }
-
-export function getAvailableId(items: Item[]) {
-  let _items = structuredClone(items);
-  if (_items === undefined || !Array.isArray(_items)) return 1;
-  _items.sort((a, b) => {
-    if ((a["id"] as number) > (b["id"] as number)) return 1;
-    if ((a["id"] as number) < (b["id"] as number)) return -1;
-    else return 0;
-  });
-  let last_item: Item;
-  let last_id: number = 0;
-  do {
-    last_item = _items.pop() as Item;
-  } while (_items.length>0 && last_item["id"] === undefined);
-  if (last_item) {
-    last_id = parseInt(last_item["id"] as string);
+    // Only records whose foreign key was just nullified are removed
+    db.data[key] = items.filter((item) => item[foreignKey] !== null)
   }
-  return last_id ? last_id + 1 : 1;
 }
 
+export function getAvailableId(items: Item[]): number {
+  let max = 0
+  for (const item of items) {
+    const value = toId(item['id'])
+    if (value !== undefined && value > max) max = value
+  }
+
+  return max > 0 ? max + 1 : 1
+}
+
+// Ensure every item in a collection has an integer id, in two O(n) passes.
+// The old implementation called getAvailableId() per item, and that function
+// deep-cloned and sorted the whole collection each time: O(n^2 log n).
 function fixItemsIds(items: Item[]) {
-  items.forEach((item) => {
-    if (typeof item["id"] === "string") {
-      item["id"] = parseInt(item["id"]) ? parseInt(item["id"]) : undefined;
+  let max = 0
+  const withoutId: Item[] = []
+  const renamed: string[] = []
+
+  for (const item of items) {
+    const raw = item['id']
+    if (raw === undefined || raw === null) {
+      withoutId.push(item)
+      continue
     }
-    if (item["id"] === undefined) {
-      item["id"] = getAvailableId(items);
+
+    const numeric = toId(raw)
+    if (numeric === undefined) {
+      if (renamed.length < 5) renamed.push(String(raw))
+      withoutId.push(item)
+      continue
     }
-  });
+
+    if (numeric > max) max = numeric
+    item['id'] = numeric
+  }
+
+  for (const item of withoutId) {
+    max += 1
+    item['id'] = max
+  }
+
+  if (renamed.length > 0) {
+    process.emitWarning(
+      `Non-integer id(s) replaced by generated ids: ${renamed.join(', ')}. ` +
+        'Ids must be integers in this data file.',
+    )
+  }
 }
 
-// Ensure all items have an id
 function fixAllItemsIds(data: Data) {
-  Object.values(data).forEach((value) => {
+  for (const value of Object.values(data)) {
     if (Array.isArray(value)) {
-      fixItemsIds(value);
+      fixItemsIds(value)
     }
-  });
+  }
 }
-
-// function makeIdNumber(item: Item) {
-//   for (let key in item) {
-//     if (item.hasOwnProperty(key) && (key.endsWith("Id") || key === "id")) {
-//       item[key] = parseInt((item[key] as string));
-//     }
-//   }
-// }
 
 export class Service {
-  #db: Low<Data>;
+  #db: Low<Data>
 
-  user: Item | undefined = undefined;
-  return_object: boolean = false;
+  return_object = false
 
   constructor(db: Low<Data>) {
-    fixAllItemsIds(db.data);
-    this.#db = db;
+    fixAllItemsIds(db.data)
+    this.#db = db
   }
 
   #get(name: string): Item[] | Item | undefined {
-    return this.#db.data[name];
+    return this.#db.data[name]
+  }
+
+  /**
+   * Persist the in-memory state.
+   *
+   * The old code mutated memory and then awaited `write()`. When the write
+   * failed (EACCES, ENOSPC, ...) the API answered 500 while the mutated record
+   * was still served by subsequent GETs. Reload from disk on failure so memory
+   * matches what is actually persisted.
+   */
+  async #commit(): Promise<void> {
+    try {
+      await this.#db.write()
+    } catch (error) {
+      try {
+        await this.#db.read()
+      } catch {
+        // Disk is unreachable; keep serving what we have rather than crash.
+      }
+
+      throw error
+    }
   }
 
   has(name: string): boolean {
-    return Object.prototype.hasOwnProperty.call(this.#db?.data, name);
+    return Object.prototype.hasOwnProperty.call(this.#db.data, name)
   }
 
-  login(username: string, password: string): Record<string, any> {
-    let result = false;
-    let user: Item = {};
-    const users = this.#db.data["users"] as Item[];
-    if (users) {
-      const q_users = users.filter(
-        (u) => u["username"] == username && u["password"] == password
-      );
-      // console.log("Q_Users:", q_users);
-      if (q_users.length > 0) {
-        result = true;
-        user = q_users[0] as Item;
-      }
+  login(username: string, password: string): { result: boolean; user: Item } {
+    const users = this.#db.data['users']
+    if (!Array.isArray(users)) {
+      return { result: false, user: {} }
     }
-    return {
-      result,
-      user,
-    };
+
+    const user = users.find(
+      (candidate) =>
+        String(candidate['username']) === username &&
+        String(candidate['password']) === password,
+    )
+
+    return user ? { result: true, user } : { result: false, user: {} }
   }
 
-  checkToken(token: string): Record<string, any> {
-    let result = false;
-    let user: Item = {};
-    const users = this.#db.data["users"] as Item[];
-    // console.log("Users:", users);
-
-    if (users) {
-      const q_users = users.filter((u) => u["token"] === token);
-      // console.log("Q_Users:",q_users);
-      if (q_users.length > 0) {
-        result = true;
-        user = q_users[0] as Item;
-      }
+  checkToken(token: string): { result: boolean; user: Item } {
+    const users = this.#db.data['users']
+    if (!Array.isArray(users) || token === '') {
+      return { result: false, user: {} }
     }
-    return {
-      result,
-      user,
-    };
+
+    const user = users.find(
+      (candidate) =>
+        typeof candidate['token'] === 'string' && candidate['token'] === token,
+    )
+
+    return user ? { result: true, user } : { result: false, user: {} }
   }
 
-  // return invalid relation's foreign key
+  // return invalid relations (unknown foreign keys / unknown related ids)
   invalidRels(item: Item): Record<string, unknown> {
-    let rels: Record<string, unknown> = {};
-    for (let key in item) {
-      if (item.hasOwnProperty(key) && key.endsWith("Id")) {
-        const relItems = this.#db.data[
-          inflection.pluralize(key.replace("Id", ""))
-        ] as Item[];
+    const rels: Record<string, unknown> = {}
 
-        if (relItems === undefined) {
-          // referenced list not exists
-          rels[key] = item[key];
-        } else {
-          let valid: boolean = false;
-          relItems.forEach((it) => {
-            if (it["id"] === item[key]) valid = true;
-          });
-          if (!valid) rels[key] = item[key]; // referenced id not exists
+    for (const key of Object.keys(item)) {
+      const value = item[key]
+
+      // foreign key, e.g. postId -> posts
+      if (key.endsWith('Id')) {
+        const collection = inflection.pluralize(key.slice(0, -2))
+        const relatedItems = this.#db.data[collection]
+
+        // A collection that does not exist cannot be validated against, and a
+        // field ending in "Id" is not necessarily a relation (`externalId`,
+        // `deviceId`, ...). Skip instead of rejecting the request.
+        if (!Array.isArray(relatedItems)) continue
+
+        if (!relatedItems.some((candidate) => sameId(candidate['id'], value))) {
+          rels[key] = value
         }
+
+        continue
       }
-      if (item.hasOwnProperty(key) && Array.isArray(item[key])) {
-        // many to many
-        const relItems = this.#db.data[key] as Item[];
-        if (relItems === undefined) {
-          rels[key] = item[key];
-        } else {
-          let exists_ids: Array<string> = [];
-          for (let it of relItems) {
-            for (let id of item[key] as Array<string>) {
-              if (it["id"]?.toString() === id.toString()) {
-                exists_ids.push(id);
-              }
-            }
-          }
-          if (
-            new Set(exists_ids).size !== (item[key] as Array<string>).length
-          ) {
-            rels[key] = (item[key] as Array<string>).filter(
-              (it) => !exists_ids.includes(it)
-            );
-          }
-        }
+
+      // many-to-many: an array of related ids
+      if (Array.isArray(value)) {
+        const relatedItems = this.#db.data[key]
+        if (!Array.isArray(relatedItems)) continue
+
+        const existing = new Set(
+          relatedItems.map((candidate) => String(candidate['id'])),
+        )
+        const missing = value.filter((id) => !existing.has(String(id)))
+        if (missing.length > 0) rels[key] = missing
       }
     }
-    return rels;
+
+    return rels
   }
 
   findById(
     name: string,
     id: string,
-    query: { _embed?: string[] | string }
+    query: { _embed?: string[] | string },
   ): Item | undefined {
-    const value = this.#get(name);
+    const value = this.#get(name)
 
     if (Array.isArray(value)) {
-      let item = value.find((item) => (item["id"] as number) === parseInt(id));
-      ensureArray(query._embed).forEach((related) => {
-        if (item !== undefined) item = embed(this.#db, name, item, related);
-      });
-      if (item)
+      let item = value.find((candidate) => sameId(candidate['id'], id))
+      for (const related of ensureArray(query._embed)) {
+        if (item !== undefined) item = embed(this.#db, name, item, related)
+      }
+
+      if (item) {
         return this.return_object
-          ? { statusCode: 200, message: "Found", data: item }
-          : item;
+          ? { statusCode: 200, message: 'Found', data: item }
+          : item
+      }
     }
 
     return this.return_object
-      ? { statusCode: 404, message: "Not found", data: null }
-      : undefined;
+      ? { statusCode: 404, message: 'Not found', data: null }
+      : undefined
   }
 
   find(
     name: string,
     query: {
-      [key: string]: unknown;
-      _embed?: string | string[];
-      _sort?: string;
-      _start?: number;
-      _end?: number;
-      _limit?: number;
-      _page?: number;
-      _per_page?: number;
-    } = {}
+      [key: string]: unknown
+      _embed?: string | string[]
+      _sort?: string
+      _start?: number
+      _end?: number
+      _limit?: number
+      _page?: number
+      _per_page?: number
+    } = {},
   ): Item[] | PaginatedItems | Item | undefined {
-    let items = this.#get(name);
-    //console.log("maxId:",getAvailableId(items as Item[]));
-
-    
+    let items = this.#get(name)
 
     if (items === undefined) {
       return this.return_object
-        ? { statusCode: 404, message: "Not found", data: items }
-        : items;
+        ? { statusCode: 404, message: 'Not found', data: items }
+        : items
     }
 
     if (!Array.isArray(items) || items.length === 0) {
       return this.return_object
-        ? { statusCode: 200, message: "Success", data: items }
-        : items;
+        ? { statusCode: 200, message: 'Success', data: items }
+        : items
     }
 
     // Include
-    ensureArray(query._embed).forEach((related) => {
-      if (items !== undefined && Array.isArray(items)) {
-        items = items.map((item) => embed(this.#db, name, item, related));
-      }
-    });
+    for (const related of ensureArray(query._embed)) {
+      items = items.map((item) => embed(this.#db, name, item, related))
+    }
 
     // Return list if no query params
     if (Object.keys(query).length === 0) {
       return this.return_object
-        ? { statusCode: 200, message: "Success", data: items }
-        : items;
+        ? { statusCode: 200, message: 'Success', data: items }
+        : items
     }
 
     // Convert query params to conditions
-    const conds: Record<string, [Condition, string | string[]]> = {};
+    const conds: Record<string, [Condition, string | string[]]> = {}
     for (const [key, value] of Object.entries(query)) {
-      if (value === undefined || typeof value !== "string") {
-        continue;
+      if (value === undefined || typeof value !== 'string') {
+        continue
       }
-      const re = /_(lt|lte|gt|gte|ne)$/;
-      const reArr = re.exec(key);
-      const op = reArr?.at(1);
+
+      const re = /_(lt|lte|gt|gte|ne)$/
+      const op = re.exec(key)?.at(1)
       if (op && isCondition(op)) {
-        const field = key.replace(re, "");
-        conds[field] = [op, value];
-        continue;
+        const field = key.replace(re, '')
+        conds[field] = [op, value]
+        continue
       }
+
       if (
         [
-          "_embed",
-          "_sort",
-          "_start",
-          "_end",
-          "_limit",
-          "_page",
-          "_per_page",
+          '_embed',
+          '_sort',
+          '_start',
+          '_end',
+          '_limit',
+          '_page',
+          '_per_page',
         ].includes(key)
       ) {
-        continue;
+        continue
       }
-      conds[key] = [Condition.default, value];
+      conds[key] = [Condition.default, value]
     }
 
     // Loop through conditions and filter items
     const res = items.filter((item: Item) => {
       for (const [key, [op, paramValue]] of Object.entries(conds)) {
-        if (paramValue && !Array.isArray(paramValue)) {
-          // https://github.com/sindresorhus/dot-prop/issues/95
-          const itemValue: unknown = getProperty(item, key);
-          switch (op) {
-            // item_gt=value
-            case Condition.gt: {
-              if (
-                !(
-                  typeof itemValue === "number" &&
-                  itemValue > parseInt(paramValue)
-                )
-              ) {
-                return false;
-              }
-              break;
+        if (!paramValue || Array.isArray(paramValue)) continue
+
+        // https://github.com/sindresorhus/dot-prop/issues/95
+        const itemValue: unknown = getProperty(item, key)
+        switch (op) {
+          // item_gt=value
+          case Condition.gt: {
+            if (
+              !(
+                typeof itemValue === 'number' &&
+                itemValue > Number.parseInt(paramValue, 10)
+              )
+            ) {
+              return false
             }
-            // item_gte=value
-            case Condition.gte: {
-              if (
-                !(
-                  typeof itemValue === "number" &&
-                  itemValue >= parseInt(paramValue)
-                )
-              ) {
-                return false;
-              }
-              break;
+            break
+          }
+          // item_gte=value
+          case Condition.gte: {
+            if (
+              !(
+                typeof itemValue === 'number' &&
+                itemValue >= Number.parseInt(paramValue, 10)
+              )
+            ) {
+              return false
             }
-            // item_lt=value
-            case Condition.lt: {
-              if (
-                !(
-                  typeof itemValue === "number" &&
-                  itemValue < parseInt(paramValue)
-                )
-              ) {
-                return false;
-              }
-              break;
+            break
+          }
+          // item_lt=value
+          case Condition.lt: {
+            if (
+              !(
+                typeof itemValue === 'number' &&
+                itemValue < Number.parseInt(paramValue, 10)
+              )
+            ) {
+              return false
             }
-            // item_lte=value
-            case Condition.lte: {
-              if (
-                !(
-                  typeof itemValue === "number" &&
-                  itemValue <= parseInt(paramValue)
-                )
-              ) {
-                return false;
-              }
-              break;
+            break
+          }
+          // item_lte=value
+          case Condition.lte: {
+            if (
+              !(
+                typeof itemValue === 'number' &&
+                itemValue <= Number.parseInt(paramValue, 10)
+              )
+            ) {
+              return false
             }
-            // item_ne=value
-            case Condition.ne: {
-              if (!(itemValue != paramValue)) return false;
-              break;
-            }
-            // item=value
-            case Condition.default: {
-              if (!(itemValue == paramValue)) return false;
-            }
+            break
+          }
+          // item_ne=value
+          case Condition.ne: {
+            if (!(itemValue != paramValue)) return false
+            break
+          }
+          // item=value
+          case Condition.default: {
+            if (!(itemValue == paramValue)) return false
           }
         }
       }
-      return true;
-    });
+      return true
+    })
 
     // Sort
-    const sort = query._sort || "";
-    const sorted = sortOn(res, sort.split(","));
+    const sort = query._sort ?? ''
+    const sorted = sortOn(res, sort.split(','))
 
     // Slice
-    const start = query._start;
-    const end = query._end;
-    const limit = query._limit;
+    const start = query._start
+    const end = query._end
+    const limit = query._limit
     if (start !== undefined) {
-      if (end !== undefined) {
-        return this.return_object
-          ? {
-              statusCode: 200,
-              message: "Success",
-              data: sorted.slice(start, end),
-            }
-          : sorted.slice(start, end);
-      }
+      const sliced =
+        end === undefined
+          ? sorted.slice(start, start + (limit ?? 0))
+          : sorted.slice(start, end)
       return this.return_object
-        ? {
-            statusCode: 200,
-            message: "Success",
-            data: sorted.slice(start, start + (limit || 0)),
-          }
-        : sorted.slice(start, start + (limit || 0));
+        ? { statusCode: 200, message: 'Success', data: sliced }
+        : sliced
     }
+
     if (limit !== undefined) {
+      const sliced = sorted.slice(0, limit)
       return this.return_object
-        ? { statusCode: 200, message: "Success", data: sorted.slice(0, limit) }
-        : sorted.slice(0, limit);
+        ? { statusCode: 200, message: 'Success', data: sliced }
+        : sliced
     }
 
     // Paginate
-    let page = query._page;
-    const perPage = query._per_page || 10;
+    let page = query._page
+    const perPage = query._per_page ?? 10
     if (page) {
-      const items = sorted.length;
-      const pages = Math.ceil(items / perPage);
+      const total = sorted.length
+      const pages = Math.ceil(total / perPage)
 
       // Ensure page is within the valid range
-      page = Math.max(1, Math.min(page, pages));
+      page = Math.max(1, Math.min(page, pages))
 
-      const first = 1;
-      const prev = page > 1 ? page - 1 : null;
-      const next = page < pages ? page + 1 : null;
-      const last = pages;
-
-      const start = (page - 1) * perPage;
-      const end = start + perPage;
-      const data = sorted.slice(start, end);
+      const begin = (page - 1) * perPage
+      const data = sorted.slice(begin, begin + perPage)
 
       return {
         statusCode: 200,
-        message: "Success",
-        first,
-        prev,
-        next,
-        last,
+        message: 'Success',
+        first: 1,
+        prev: page > 1 ? page - 1 : null,
+        next: page < pages ? page + 1 : null,
+        last: pages,
         pages,
-        items,
+        items: total,
         data,
-      };
+      }
     }
 
     return this.return_object
-      ? { statusCode: 200, message: "Success", data: sorted.slice(start, end) }
-      : sorted.slice(start, end);
+      ? { statusCode: 200, message: 'Success', data: sorted }
+      : sorted
   }
 
-  async create(
-    name: string,
-    data: Omit<Item, "id"> = {}
-  ): Promise<Item | undefined> {
-    //makeIdString(data);
-    const items = this.#get(name);
-    if (items === undefined) return { statusCode: 404, message: "Not found" };
-    if (!Array.isArray(items))
-      return { statusCode: 400, message: "Bad request: not for an object" };
+  async create(name: string, data: Item = {}): Promise<Item | undefined> {
+    const items = this.#get(name)
+    if (items === undefined) return { statusCode: 404, message: 'Not found' }
+    if (!Array.isArray(items)) {
+      return { statusCode: 400, message: 'Bad request: not for an object' }
+    }
 
-    if (idExists(items, data["id"] as string))
-      return {
-        statusCode: 400,
-        message: `Bad request: id (${data["id"]}) exists`,
-        data,
-      };
-
-    const invalid_rels = this.invalidRels(data);
-    let msg = "";
-    if (!isEmptyObject(invalid_rels)) {
-      for (let key in invalid_rels) {
-        if (invalid_rels.hasOwnProperty(key)) {
-          msg += `${key}: ${invalid_rels[key]}, `;
+    const { id: providedId, ...rest } = data
+    let id: number
+    if (providedId === undefined || providedId === null) {
+      id = getAvailableId(items)
+    } else {
+      const numeric = toId(providedId)
+      if (numeric === undefined) {
+        return {
+          statusCode: 400,
+          message: `Bad request: id must be an integer, got "${String(
+            providedId,
+          )}"`,
+          data,
         }
       }
-      msg = msg.substring(0, msg.length - 2);
+
+      if (idExists(items, numeric)) {
+        return {
+          statusCode: 400,
+          message: `Bad request: id (${numeric}) exists`,
+          data,
+        }
+      }
+
+      // Normalize: the client used to be able to store id "99" as a string,
+      // which then never matched the integer foreign keys pointing at it.
+      id = numeric
+    }
+
+    const invalid_rels = this.invalidRels(rest)
+    let msg = ''
+    if (!isEmptyObject(invalid_rels)) {
+      for (const key of Object.keys(invalid_rels)) {
+        msg += `${key}: ${String(invalid_rels[key])}, `
+      }
+
+      msg = msg.slice(0, -2)
       return {
         statusCode: 400,
         message: `Bad request: invalid references [ ${msg} ]`,
         data,
-      };
+      }
     }
 
-    const item = { id: getAvailableId(items), ...data };
-    items.push(item);
+    const item: Item = { id, ...rest }
+    items.push(item)
 
-    await this.#db.write();
+    await this.#commit()
     return this.return_object
-      ? { statusCode: 201, message: "Record created", data: item }
-      : item;
+      ? { statusCode: 201, message: 'Record created', data: item }
+      : item
   }
 
   async #updateOrPatch(
     name: string,
     body: Item = {},
-    isPatch: boolean
+    isPatch: boolean,
   ): Promise<Item | undefined> {
-    const item = this.#get(name);
+    const item = this.#get(name)
     // only for an object, not for a list
-    if (item === undefined || Array.isArray(item))
-      return { statusCode: 404, message: "Not found", data: null };
-    const nextItem = (this.#db.data[name] = isPatch ? { item, ...body } : body);
+    if (item === undefined || Array.isArray(item)) {
+      return { statusCode: 404, message: 'Not found', data: null }
+    }
 
-    await this.#db.write();
+    // `{ item, ...body }` used to store the previous object under an `item`
+    // key instead of merging it: PATCH /profile produced
+    // `{item: {...old}, ...body}`.
+    const nextItem = isPatch ? { ...item, ...body } : body
+    this.#db.data[name] = nextItem
+
+    await this.#commit()
     return this.return_object
-      ? { StatusCode: 200, message: "Update success", data: nextItem }
-      : nextItem;
+      ? { statusCode: 200, message: 'Update success', data: nextItem }
+      : nextItem
   }
 
   async #updateOrPatchById(
     name: string,
     id: string,
     body: Item = {},
-    isPatch: boolean
+    isPatch: boolean,
   ): Promise<Item | undefined> {
-    const items = this.#get(name);
-    if (items === undefined || !Array.isArray(items))
-      return { statusCode: 404, message: "Not found", data: null };
+    const items = this.#get(name)
+    if (items === undefined || !Array.isArray(items)) {
+      return { statusCode: 404, message: 'Not found', data: null }
+    }
 
-    const item = items.find((item) => (item["id"] as number) === parseInt(id));
-    if (!item) return { statusCode: 404, message: "Not found", data: null };
+    const item = items.find((candidate) => sameId(candidate['id'], id))
+    if (!item) return { statusCode: 404, message: 'Not found', data: null }
 
-    //makeIdString(body);
-
-    const invalid_rels = this.invalidRels(body);
-    let msg = "";
+    const invalid_rels = this.invalidRels(body)
+    let msg = ''
     if (!isEmptyObject(invalid_rels)) {
-      for (let key in invalid_rels) {
-        if (invalid_rels.hasOwnProperty(key)) {
-          msg += `${key}: ${invalid_rels[key]}, `;
-        }
+      for (const key of Object.keys(invalid_rels)) {
+        msg += `${key}: ${String(invalid_rels[key])}, `
       }
-      msg = msg.substring(0, msg.length - 2);
+
+      msg = msg.slice(0, -2)
       return {
         statusCode: 400,
         message: `Bad request: invalid references [ ${msg} ]`,
         data: body,
-      };
+      }
     }
 
     const nextItem = isPatch
-      ? { ...item, ...body, id: parseInt(id) }
-      : { ...body, id: parseInt(id) };
-    const index = items.indexOf(item);
-    items.splice(index, 1, nextItem);
+      ? { ...item, ...body, id: toId(id) ?? item['id'] }
+      : { ...body, id: toId(id) ?? item['id'] }
+    items.splice(items.indexOf(item), 1, nextItem)
 
-    await this.#db.write();
+    await this.#commit()
     return this.return_object
-      ? { statusCode: 200, message: "Update success", data: nextItem }
-      : nextItem;
+      ? { statusCode: 200, message: 'Update success', data: nextItem }
+      : nextItem
   }
 
   async update(name: string, body: Item = {}): Promise<Item | undefined> {
-    return this.#updateOrPatch(name, body, false);
+    return this.#updateOrPatch(name, body, false)
   }
 
   async patch(name: string, body: Item = {}): Promise<Item | undefined> {
-    return this.#updateOrPatch(name, body, true);
+    return this.#updateOrPatch(name, body, true)
   }
 
   async updateById(
     name: string,
     id: string,
-    body: Item = {}
+    body: Item = {},
   ): Promise<Item | undefined> {
-    return this.#updateOrPatchById(name, id, body, false);
+    return this.#updateOrPatchById(name, id, body, false)
   }
 
   async patchById(
     name: string,
     id: string,
-    body: Item = {}
+    body: Item = {},
   ): Promise<Item | undefined> {
-    return this.#updateOrPatchById(name, id, body, true);
+    return this.#updateOrPatchById(name, id, body, true)
   }
 
   async destroyById(
     name: string,
     id: string,
-    dependent?: string | string[]
+    dependent?: string | string[],
   ): Promise<Item | undefined> {
-    const items = this.#get(name);
-    if (items === undefined || !Array.isArray(items))
-      return { statusCode: 404, message: "Not found", data: null };
+    const items = this.#get(name)
+    if (items === undefined || !Array.isArray(items)) {
+      return { statusCode: 404, message: 'Not found', data: null }
+    }
 
-    const item = items.find((item) => (item["id"] as number) === parseInt(id));
-    if (item === undefined)
-      return { statusCode: 404, message: "Not found", data: null };
-    const index = items.indexOf(item);
-    items.splice(index, 1)[0];
+    const item = items.find((candidate) => sameId(candidate['id'], id))
+    if (item === undefined) {
+      return { statusCode: 404, message: 'Not found', data: null }
+    }
+
+    items.splice(items.indexOf(item), 1)
 
     // for one-to-many
-    nullifyForeignKey(this.#db, name, id);
-    const dependents = ensureArray(dependent);
-    deleteDependents(this.#db, name, dependents);
+    nullifyForeignKey(this.#db, name, id)
+    deleteDependents(this.#db, name, ensureArray(dependent))
 
     // for many-to-many
-    deleteManyToManyRel(this.#db, name, id);
+    deleteManyToManyRel(this.#db, name, id)
 
-    await this.#db.write();
+    await this.#commit()
     return this.return_object
-      ? { statusCode: 200, message: "Delete success", data: item }
-      : item;
+      ? { statusCode: 200, message: 'Delete success', data: item }
+      : item
   }
 
   async destroyObject(name: string) {
-    const item = this.#get(name);
+    const item = this.#get(name)
     // only for an object, not for a list
-    if (item === undefined || Array.isArray(item))
-      return { statusCode: 404, message: "Not found", data: null };
-    const ret_item = structuredClone(item);
-    delete this.#db.data[name];
+    if (item === undefined || Array.isArray(item)) {
+      return { statusCode: 404, message: 'Not found', data: null }
+    }
 
-    await this.#db.write();
+    const deleted = structuredClone(item)
+    delete this.#db.data[name]
+
+    await this.#commit()
     return this.return_object
-      ? { statusCode: 200, message: "Delete success", data: ret_item }
-      : ret_item;
+      ? { statusCode: 200, message: 'Delete success', data: deleted }
+      : deleted
   }
 }
