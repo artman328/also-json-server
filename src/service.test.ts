@@ -323,9 +323,14 @@ await test('find', async (t) => {
         statusCode: 200,
         message: 'Success',
         first: 1,
-        last: 2,
+        first_url: null,
         prev: null,
+        prev_url: null,
+        current: 1,
         next: 2,
+        next_url: null,
+        last: 2,
+        last_url: null,
         pages: 2,
         items,
         data: [post1, post2],
@@ -338,9 +343,14 @@ await test('find', async (t) => {
         statusCode: 200,
         message: 'Success',
         first: 1,
-        last: 2,
+        first_url: null,
         prev: 1,
+        prev_url: null,
+        current: 2,
         next: null,
+        next_url: null,
+        last: 2,
+        last_url: null,
         pages: 2,
         items,
         data: [post3],
@@ -353,9 +363,14 @@ await test('find', async (t) => {
         statusCode: 200,
         message: 'Success',
         first: 1,
-        last: 2,
+        first_url: null,
         prev: 1,
+        prev_url: null,
+        current: 2,
         next: null,
+        next_url: null,
+        last: 2,
+        last_url: null,
         pages: 2,
         items,
         data: [post3],
@@ -368,9 +383,14 @@ await test('find', async (t) => {
         statusCode: 200,
         message: 'Success',
         first: 1,
-        last: 3,
+        first_url: null,
         prev: 1,
+        prev_url: null,
+        current: 2,
         next: 3,
+        next_url: null,
+        last: 3,
+        last_url: null,
         pages: 3,
         items,
         data: [post2],
@@ -614,4 +634,77 @@ await test('patch: a top-level object is merged, not nested under "item"', async
   const res = await service.patch('object', { f2: 'baz' })
   assert.deepEqual(res, { f1: 'foo', f2: 'baz' })
   assert.deepEqual(db.data['object'], { f1: 'foo', f2: 'baz' })
+})
+
+await test('find: _like matches a case-insensitive substring, * marks prefix/suffix', () => {
+  db.data = structuredClone({
+    posts: [
+      { id: 1, title: 'Hello World' },
+      { id: 2, title: 'world of tomorrow' },
+      { id: 3, title: 'nowhere' },
+      { id: 4, title: 42 },
+    ],
+  })
+
+  const ids = (query: Record<string, unknown>) =>
+    (service.find(POSTS, query) as Item[]).map((item) => item['id'])
+
+  assert.deepEqual(
+    ids({ title_like: 'world' }),
+    [1, 2],
+    'bare value = contains',
+  )
+  assert.deepEqual(
+    ids({ title_like: 'WoRlD' }),
+    [1, 2],
+    'must be case-insensitive',
+  )
+  assert.deepEqual(ids({ title_like: 'world*' }), [2], 'value* = prefix')
+  assert.deepEqual(ids({ title_like: '*world' }), [1], '*value = suffix')
+  assert.deepEqual(ids({ title_like: '*o*' }), [1, 2, 3], '*value* = contains')
+  assert.deepEqual(ids({ title_like: 'zzz' }), [])
+  assert.deepEqual(
+    ids({ title_like: '42' }),
+    [],
+    'non-string fields never match',
+  )
+})
+
+await test('find: a paginated response carries current and *_url links', () => {
+  db.data = structuredClone({ posts: [post1, post2, post3] })
+
+  const res = service.find(
+    POSTS,
+    { _page: 2, _per_page: 1 },
+    '/posts?_page=2&_per_page=1',
+  ) as PaginatedItems
+
+  assert.equal(res.current, 2)
+  assert.equal(res.first, 1)
+  assert.equal(res.first_url, '/posts?_page=1&_per_page=1')
+  assert.equal(res.prev, 1)
+  assert.equal(res.prev_url, '/posts?_page=1&_per_page=1')
+  assert.equal(res.next, 3)
+  assert.equal(res.next_url, '/posts?_page=3&_per_page=1')
+  assert.equal(res.last, 3)
+  assert.equal(res.last_url, '/posts?_page=3&_per_page=1')
+
+  const firstPage = service.find(
+    POSTS,
+    { _page: 1, _per_page: 2 },
+    '/posts?_page=1&_per_page=2',
+  ) as PaginatedItems
+  assert.equal(firstPage.prev, null)
+  assert.equal(firstPage.prev_url, null, 'no previous page, no url')
+})
+
+await test('login: accepts the email or the username field of a user record', () => {
+  db.data = structuredClone({
+    users: [{ id: 1, email: 'a@b.com', username: 'alice', password: 'secret' }],
+  })
+
+  assert.equal(service.login('a@b.com', 'secret').result, true)
+  assert.equal(service.login('alice', 'secret').result, true)
+  assert.equal(service.login('a@b.com', 'wrong').result, false)
+  assert.equal(service.login('nobody', 'secret').result, false)
 })

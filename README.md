@@ -247,23 +247,30 @@ Send it as `Authorization: Bearer <token>` (the `Bearer ` prefix is required), o
 as a query parameter `_token=<token>` when you cannot set headers
 (`GET /posts?_token=<token>`). The token is returned by a successful login.
 
-When using `--auth`, the data file must have a collection named `users`, and a user record must have the properties `id`, `username` and `password` (plain text).
+When using `--auth`, the data file must have a collection named `users`, and a
+user record must have the properties `id`, `password` (plain text) and an
+identifier: `email`, `username`, or both.
 
 ```shell
-# login
+# login — email is what 0.1.15 - 0.1.22 documented
+curl -X POST http://localhost:3000/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"user1@example.com","password":"UserPass1"}'
+
+# username works too
 curl -X POST http://localhost:3000/auth/login \
   -H 'Content-Type: application/json' \
   -d '{"username":"User1","password":"UserPass1"}'
 
 # {
 #   "statusCode": 200,
-#   "user": { "id": 1, "username": "User1", "token": "…" }
+#   "user": { "id": 1, "email": "user1@example.com", "token": "…" }
 # }
 ```
 
 The login response returns the user record as stored, minus `password` — any
 extra fields kept on the user (a `name`, an `avatar`, ...) come back too. A wrong
-username or password answers `401` with
+identifier or password answers `401` with
 `{"statusCode": 401, "message": "Unauthorized"}`.
 
 Once logged in, use the token:
@@ -375,14 +382,23 @@ Paginated requests (`_page`) always return the envelope, whatever `--return-obje
   "statusCode": 200,
   "message": "Success",
   "first": 1,
-  "prev": null,
-  "next": 2,
+  "first_url": "/posts?_page=1&_per_page=10",
+  "prev": 1,
+  "prev_url": "/posts?_page=1&_per_page=10",
+  "current": 2,
+  "next": 3,
+  "next_url": "/posts?_page=3&_per_page=10",
   "last": 5,
+  "last_url": "/posts?_page=5&_per_page=10",
   "pages": 5,
   "items": 42,
   "data": []
 }
 ```
+
+`first_url`, `prev_url`, `next_url` and `last_url` are the current request URL with
+`_page` swapped, so every other query parameter is preserved and the client does
+not have to rebuild the URL. `prev_url` and `next_url` are `null` at the ends.
 
 ## Errors
 
@@ -417,10 +433,17 @@ Append the operator to the field name. No suffix means equality.
 | `_gt` | `>` |
 | `_gte` | `>=` |
 | `_ne` | `!=` |
+| `_like` | case-insensitive substring, with `*` for prefix/suffix |
 
 ```
 GET /posts?views_gt=9000
+GET /posts?title_like=hello       # contains "hello", any case
+GET /posts?title_like=hello*      # starts with "hello"
+GET /posts?title_like=*hello      # ends with "hello"
+GET /posts?title_like=*hello*     # same as the bare form
 ```
+
+`_like` only matches string fields; a numeric field never matches.
 
 ### Range
 
@@ -545,6 +568,17 @@ also-json-server -s ./static -s ./node_modules
 | `POST` with `id: "abc"` | stored as string | `400` |
 | malformed JSON body | `500` | `400` |
 | Node.js | >= 18.3 | >= 20.6 |
+
+Everything `0.1.15` - `0.1.22` added still works: logging in with `email`,
+the `_like` operator, and the `current` / `first_url` / `prev_url` / `next_url` /
+`last_url` pagination fields. That line of releases lived only on the `0.1.x`
+branch and was never merged into `main`; it was ported back here before `0.2.0`
+was tagged, so upgrading from the published `0.1.22` does not lose anything.
+
+The one thing to check when upgrading from `0.1.22` is the success body of
+`POST /auth/login`: it was `{status_code, user}` and is now
+`{statusCode, user}`. Clients reading `status_code` need to switch to
+`statusCode`, or simply to the HTTP status.
 
 ## Contributing
 

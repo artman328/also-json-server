@@ -304,6 +304,29 @@ shapeDb.data = {
 }
 const shapeBase = await listen(createApp(shapeDb, {}, false, '', false, ''))
 
+await test('pagination carries current and *_url taken from the request url', async () => {
+  for (const index of [2, 3, 4, 5]) {
+    shapeDb.data['posts']?.push({ id: index, title: `p${index}`, tags: [] })
+  }
+
+  const response = await fetch(
+    `${shapeBase}/posts?_page=2&_per_page=2&title_like=p`,
+  )
+  const body = (await response.json()) as Record<string, unknown>
+
+  assert.equal(response.status, 200)
+  assert.equal(body['current'], 2)
+  assert.equal(body['pages'], 2)
+  assert.equal(body['prev'], 1)
+  assert.equal(body['next'], null, 'page 2 of 2 has no next page')
+  assert.equal(
+    body['first_url'],
+    '/posts?_page=1&_per_page=2&title_like=p',
+    'the other query parameters must survive',
+  )
+  assert.equal(body['last_url'], '/posts?_page=2&_per_page=2&title_like=p')
+})
+
 await test('PATCH a top-level object merges the body, it does not nest it', async () => {
   const response = await fetch(`${shapeBase}/object`, {
     method: 'PATCH',
@@ -399,7 +422,14 @@ await test('-o mode returns statusCode (camelCase) for an object PATCH', async (
 const authDb = new Low<Data>(new Memory<Data>(), {})
 authDb.data = {
   users: [
-    { id: 1, username: 'u', password: 'p', token: null, name: 'Real Name' },
+    {
+      id: 1,
+      username: 'u',
+      email: 'u@example.com',
+      password: 'p',
+      token: null,
+      name: 'Real Name',
+    },
   ],
   posts: [{ id: 1, title: 'foo' }],
 }
@@ -465,6 +495,32 @@ await test('auth: login returns a token and never echoes the password', async ()
   assert.equal(typeof body.user['token'], 'string')
   token = String(body.user['token'])
   assert.ok(token.length >= 32)
+})
+
+// 0.1.15 - 0.1.22 documented `email` as the login identifier. Users upgrading
+// from those versions must still be able to log in.
+await test('auth: login accepts email as well as username', async () => {
+  const response = await fetch(`${authBase}/auth/login`, {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ email: 'u@example.com', password: 'p' }),
+  })
+  const body = (await response.json()) as { user: Record<string, unknown> }
+
+  assert.equal(response.status, 200)
+  assert.equal(body.user['username'], 'u')
+  assert.equal(body.user['password'], undefined)
+  assert.equal(typeof body.user['token'], 'string')
+
+  // Logging in rotates the token, so the later tests must use the new one.
+  token = String(body.user['token'])
+
+  const wrong = await fetch(`${authBase}/auth/login`, {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ email: 'u@example.com', password: 'x' }),
+  })
+  assert.equal(wrong.status, 401)
 })
 
 await test('auth: a valid token passes, in header and in ?_token=', async () => {

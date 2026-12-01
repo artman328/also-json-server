@@ -314,18 +314,21 @@ export function createApp(
 
   app.post(loginPath, async (req, res) => {
     const body = asItem(req.body)
-    const username = body?.['username']
+    // `email` is what 0.1.15 - 0.1.22 documented and what existing clients
+    // send; `username` is what older releases and this fork's README used.
+    // Accept either so an upgrade does not lock every current user out.
+    const identifier = body?.['email'] ?? body?.['username']
     const password = body?.['password']
 
-    if (typeof username !== 'string' || typeof password !== 'string') {
+    if (typeof identifier !== 'string' || typeof password !== 'string') {
       res.status(400).json({
         statusCode: 400,
-        message: 'Bad request: username and password are required',
+        message: 'Bad request: email (or username) and password are required',
       })
       return
     }
 
-    const { result, user } = service.login(username, password)
+    const { result, user } = service.login(identifier, password)
     if (!result) {
       // A failed login is a 401 at the HTTP level. It used to answer 200 with
       // `{status_code: 401}` in the body, which every `res.ok` check reads as
@@ -404,7 +407,7 @@ export function createApp(
 
       query[key] = value
     }
-    const data = service.find(name, query)
+    const data = service.find(name, query, req.url)
     applyStatus(res, data)
     res.locals['data'] = data
     next()

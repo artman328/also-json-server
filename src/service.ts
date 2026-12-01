@@ -55,6 +55,7 @@ enum Condition {
   gt = 'gt',
   gte = 'gte',
   ne = 'ne',
+  like = 'like',
   default = '',
 }
 
@@ -64,12 +65,27 @@ function isCondition(value: string): value is Condition {
 
 export type PaginatedItems = {
   first: number
+  first_url: string | null
   prev: number | null
+  prev_url: string | null
+  current: number
   next: number | null
+  next_url: string | null
   last: number
+  last_url: string | null
   pages: number
   items: number
   data: Item[]
+}
+
+// Rewrite one query parameter of a request URL, keeping the path and every
+// other parameter untouched. Used to build the *_url links of a paginated
+// response.
+function withQueryParam(url: string, name: string, value: string): string {
+  const [path = '', queryString = ''] = url.split('?')
+  const params = new URLSearchParams(queryString)
+  params.set(name, value)
+  return `${path}?${params.toString()}`
 }
 
 function ensureArray(arg: string | string[] = []): string[] {
@@ -277,7 +293,11 @@ export class Service {
     return Object.prototype.hasOwnProperty.call(this.#db.data, name)
   }
 
-  login(username: string, password: string): { result: boolean; user: Item } {
+  // The identifier may be either the `email` or the `username` field of a user
+  // record. Releases up to 0.1.22 logged in with `email` only, while earlier
+  // ones used `username`, so both are accepted here and a record that carries
+  // both keeps working whichever one a client sends.
+  login(identifier: string, password: string): { result: boolean; user: Item } {
     const users = this.#db.data['users']
     if (!Array.isArray(users)) {
       return { result: false, user: {} }
@@ -285,7 +305,8 @@ export class Service {
 
     const user = users.find(
       (candidate) =>
-        String(candidate['username']) === username &&
+        (String(candidate['email']) === identifier ||
+          String(candidate['username']) === identifier) &&
         String(candidate['password']) === password,
     )
 
@@ -383,6 +404,7 @@ export class Service {
       _page?: number
       _per_page?: number
     } = {},
+    reqUrl = '',
   ): Item[] | PaginatedItems | Item | undefined {
     let items = this.#get(name)
 
@@ -417,7 +439,7 @@ export class Service {
         continue
       }
 
-      const re = /_(lt|lte|gt|gte|ne)$/
+      const re = /_(lt|lte|gt|gte|ne|like)$/
       const op = re.exec(key)?.at(1)
       if (op && isCondition(op)) {
         const field = key.replace(re, '')
@@ -502,6 +524,24 @@ export class Service {
             if (!(itemValue != paramValue)) return false
             break
           }
+          // item_like=value  (*value* contains, *value suffix, value* prefix)
+          case Condition.like: {
+            if (typeof itemValue !== 'string') return false
+
+            const haystack = itemValue.toLowerCase()
+            const needle = paramValue.toLowerCase()
+
+            if (needle.startsWith('*') && needle.endsWith('*')) {
+              if (!haystack.includes(needle.slice(1, -1))) return false
+            } else if (needle.startsWith('*')) {
+              if (!haystack.endsWith(needle.slice(1))) return false
+            } else if (needle.endsWith('*')) {
+              if (!haystack.startsWith(needle.slice(0, -1))) return false
+            } else if (!haystack.includes(needle)) {
+              return false
+            }
+            break
+          }
           // item=value
           case Condition.default: {
             if (!(itemValue == paramValue)) return false
@@ -549,13 +589,25 @@ export class Service {
       const begin = (page - 1) * perPage
       const data = sorted.slice(begin, begin + perPage)
 
+      const first = 1
+      const prev = page > 1 ? page - 1 : null
+      const next = page < pages ? page + 1 : null
+      const last = pages
+      const url = (target: number) =>
+        reqUrl === '' ? null : withQueryParam(reqUrl, '_page', String(target))
+
       return {
         statusCode: 200,
         message: 'Success',
-        first: 1,
-        prev: page > 1 ? page - 1 : null,
-        next: page < pages ? page + 1 : null,
-        last: pages,
+        first,
+        first_url: url(first),
+        prev,
+        prev_url: prev === null ? null : url(prev),
+        current: page,
+        next,
+        next_url: next === null ? null : url(next),
+        last,
+        last_url: url(last),
         pages,
         items: total,
         data,

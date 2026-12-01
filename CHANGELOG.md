@@ -35,6 +35,20 @@ A correctness pass. Everything below was reproduced against `0.1.14` first, and 
 - Library entry point (`lib/index.js`) exporting `createApp`, `Service`, `Observer` and the types.
 - `npm run typecheck`, `npm run lint:fix`.
 
+### Restored from `0.1.15` - `0.1.22`
+
+Those releases were published from the `0.1.x` branch, which was never merged into
+`main`. Publishing `0.2.0` from `main` alone would have removed them again, so
+they are ported back here:
+
+- **Login with `email`.** `email` and `username` are both accepted, so a client
+  written against `0.1.22` keeps working and so does one written against `0.1.14`.
+- **`_like` operator.** Case-insensitive substring match, with `*` for
+  prefix/suffix (`title_like=hello`, `hello*`, `*hello`, `*hello*`).
+- **Pagination fields.** `current`, `first_url`, `prev_url`, `next_url`,
+  `last_url`; the `*_url` values are the request URL with `_page` swapped, so
+  other query parameters survive.
+
 ### Changed
 
 - **Node.js >= 20.6** (the test runner uses `node --import`).
