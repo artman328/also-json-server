@@ -23,11 +23,11 @@ Options:
   -p, --port <port>      Port (default: 3000)
   -h, --host <host>      Host (default: localhost)
   -s, --static <dir>     Static files directory (multiple allowed)
-  -a, --auth             Use authorization to access
-  -P, --path <path>      Add partial path to customize url, like /api/v1
+  -a, --auth             Require a token for every request
+  -P, --path <path>      Mount every route under a prefix, like /api/v1
   -o, --return-object    Return result as an object with status code, message and data
-  -t  --try-server       Generate a data file to try the server
-  -d  --delay <auto|ms>  Delay the response for some milliseconds to mimic network latency,
+  -t, --try-server       Generate a data file to try the server
+  -d, --delay <auto|ms>  Delay the response for some milliseconds to mimic network latency,
                          "auto" means the time will be in 300~1000 ms randomly for each request.
   --help                 Show this message
   --version              Show version number

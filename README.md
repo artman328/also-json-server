@@ -1,10 +1,8 @@
 # also-json-server
 
-This is a fork of [json-server](https://github.com/typicode/json-server). Thanks to the author of the great project!
+A fork of [json-server](https://github.com/typicode/json-server) — thanks to its author.
 
-This fork can handle many-to-many relationship in data.
-
-What it adds on top of json-server:
+On top of json-server it adds:
 
 - one-to-many and many-to-many relations, validated on write, cleaned up on delete
 - `--auth`: token based access with login/logout endpoints
@@ -12,10 +10,14 @@ What it adds on top of json-server:
 - `--return-object`: wrap every response in `{statusCode, message, data}`
 - `--delay auto|<ms>`: simulate network latency
 - `--try-server`: generate a sample data file and start immediately
+- the data file is re-read whenever it changes on disk, no restart needed
+
+See [CHANGELOG.md](./CHANGELOG.md) for what changed between versions.
 
 ## Requirements
 
-Node.js **20.6 or newer**.
+Node.js **20.6 or newer**. There is nothing else to install — the database is
+the JSON file you pass on the command line.
 
 ## Install
 
@@ -23,10 +25,16 @@ Node.js **20.6 or newer**.
 npm install -g also-json-server
 ```
 
+Or without a global install:
+
+```shell
+npx also-json-server db.json
+```
+
 ## Try the server
 
-Before you create your data file, you can let the server to generate a data file for you to try the server. The generated file name will be `also-json-server-test-db.json5`.
-The generated data will be like the example below.
+Before you write a data file, let the server generate one for you. The file is
+called `also-json-server-test-db.json5` and looks like the example further down.
 
 ```
 also-json-server --try-server
@@ -34,12 +42,13 @@ also-json-server --try-server
 
 The server will start and you can try any request you want.
 
-Each time you use this option to start the server, you will get a brand new data file to try.
+Each time you start with this option, that file is rewritten in the current
+directory, so you always get a fresh data set to play with.
 
 ## Usage
 
-Create your data file `<data_file_name>.json` or `<data_file_name>.json5` file like below.
-(or you can use `--try-server` option to generate the data to try the server first.)
+Create a data file named `<data_file_name>.json` or `<data_file_name>.json5`, like
+the one below (or run with `--try-server` to generate one first).
 
 ```json
 {
@@ -140,7 +149,7 @@ Create your data file `<data_file_name>.json` or `<data_file_name>.json5` file l
     { id: 2, name: "Friend" },
     { id: 3, name: "Family" },
     { id: 4, name: "Business" },
-  ]
+  ],
   profile: {
     name: "typicode",
   },
@@ -151,13 +160,13 @@ You can read more about JSON5 format [here](https://github.com/json5/json5).
 
 </details>
 
-Pass it to JSON Server CLI
+Start the server with it:
 
 ```shell
 $ also-json-server <data_file_name>.json
 ```
 
-Get a REST API
+Get a REST API:
 
 ```shell
 $ curl http://localhost:3000/posts/1
@@ -168,6 +177,15 @@ $ curl http://localhost:3000/posts/1
 }
 ```
 
+Three things happen without being asked:
+
+- the endpoints are printed at startup, and `http://localhost:3000/` serves an
+  index page listing them;
+- the data file is watched: save it from your editor and the next request sees
+  the new content — no restart, and no `--watch` flag to remember (watching is
+  off when `NODE_ENV=production`);
+- an empty data file is replaced with `{}` so the server can start.
+
 Run `also-json-server --help` for a list of options
 
 ```shell
@@ -177,29 +195,57 @@ Options:
   -p, --port <port>      Port (default: 3000)
   -h, --host <host>      Host (default: localhost)
   -s, --static <dir>     Static files directory (multiple allowed)
-  -a, --auth             Use authorization to access
-  -P, --path <path>      Add partial path to customize url, like /api/v1
+  -a, --auth             Require a token for every request
+  -P, --path <path>      Mount every route under a prefix, like /api/v1
   -o, --return-object    Return result as an object with status code, message and data
-  -t  --try-server       Generate a data file to try the server
-  -d  --delay <auto|ms>  Delay the response for some milliseconds to mimic network latency,
-                         "auto" means the time will be in 300~1000 ms randomly for each request.     
+  -t, --try-server       Generate a data file to try the server
+  -d, --delay <auto|ms>  Delay the response for some milliseconds to mimic network latency,
+                         "auto" means the time will be in 300~1000 ms randomly for each request.
   --help                 Show this message
   --version              Show version number
 ```
 
+## Environment variables
+
+| Variable | Effect | Default |
+|---|---|---|
+| `PORT` | port to listen on, used when `--port` is not given | `3000` |
+| `HOST` | host used in the URLs printed at startup | `localhost` |
+| `NODE_ENV` | `production` turns off file watching and hides 5xx error messages | unset |
+
+`--host` and `HOST` only change the URLs that get printed. The server itself
+binds all interfaces, so to restrict who can reach it, put it behind a proxy or
+a firewall rather than relying on `--host`.
+
 ## Relationship
 
-You can utilize a specified JSON data structure to establish relationships such as one-to-many and many-to-many.
+Relations come from the shape of your data; there is no schema to declare.
 
-For a one-to-many relationship, you incorporate a foreign key into the records on the 'many' side, as demonstrated by the sample data provided with posts (representing the one side) and comments (representing the many side). The foreign key should be in lowercase singular form and appended with "Id", representing the referenced collection's name. For instance, you can use "postId" to reference the posts collection.
+**One-to-many.** Put a foreign key on the "many" side: the singular, lowercase
+name of the target collection plus `Id`. In the sample data `comments[].postId`
+points at `posts`, and `?postId=1` therefore filters comments by post.
 
-Regarding many-to-many relationships, you can employ an array property on one side (often associated with the side containing more records) to store the relationships with the other side. For instance, you could use the "groups" array property within the records on the "contacts" side to maintain these relationships.
+**Many-to-many.** Put an array of ids on one side (or both). By convention the
+side with more records holds it: `contacts[].groups = [1, 2]`.
 
-When adding or modifying records, the specified reference IDs (whether specified using foreign keys or arrays) are automatically checked. If they do not exist, an error message will be returned to notify you of the reason. When deleting records, the 'many' side of a one-to-many relationship can either choose to cascade delete or set the foreign key to null. In the case of many-to-many relationships, they will be automatically removed. Of course, you can also change many-to-many relationships by modifying elements within the array property containing the other 'many' side.
+What the server does with them:
+
+| Operation | Behaviour |
+|---|---|
+| create / update | every referenced id is checked; a missing one answers `400 Bad request: invalid references [ postId: 999 ]` |
+| delete the "one" side | foreign keys pointing at the deleted record become `null`, or the rows are deleted too with `?_dependent=comments` |
+| delete either side of a many-to-many | the id is removed from the other side's array; the records themselves stay |
+| read | `?_embed=comments` inlines the other side (see [Embed Related Records](#embed-related-records)) |
+
+Ids are compared as strings when resolving a relation, so `postId: 1` and
+`postId: "1"` both point at post 1.
 
 ## Authorization
 
-Use `--auth` option to use authorization. Send the token with the header field `Authorization`, like `Authorization: Bearer <token>`, or as a query parameter `_token=<token>` (`GET /posts?_token=<token>`). The token is returned by a successful login.
+With `--auth`, every endpoint requires a token except `/` and the login route.
+Send it as `Authorization: Bearer <token>` (the `Bearer ` prefix is required), or
+as a query parameter `_token=<token>` when you cannot set headers
+(`GET /posts?_token=<token>`). The token is returned by a successful login.
 
 When using `--auth`, the data file must have a collection named `users`, and a user record must have the properties `id`, `username` and `password` (plain text).
 
@@ -211,11 +257,14 @@ curl -X POST http://localhost:3000/auth/login \
 
 # {
 #   "statusCode": 200,
-#   "user": { "id": 1, "username": "User1", "token": "…", "name": "…" }
+#   "user": { "id": 1, "username": "User1", "token": "…" }
 # }
 ```
 
-The login response **never includes the stored password**. A wrong username or password answers `401` with `{"statusCode": 401, "message": "Unauthorized"}`.
+The login response returns the user record as stored, minus `password` — any
+extra fields kept on the user (a `name`, an `avatar`, ...) come back too. A wrong
+username or password answers `401` with
+`{"statusCode": 401, "message": "Unauthorized"}`.
 
 Once logged in, use the token:
 
@@ -233,7 +282,8 @@ curl -X POST http://localhost:3000/auth/logout -H "Authorization: Bearer <token>
 Notes:
 
 - CORS preflight requests (`OPTIONS`) are always allowed, so a browser frontend can talk to the server with `--auth` enabled.
-- Static files served from `public/` require a token too, except the index page `/`.
+- Static files — `public/` and every `--static` directory — require a token too,
+  except the index page `/`.
 - Tokens are stored as plain text in the data file and never expire. This is a development tool, not an authentication server.
 
 
@@ -252,36 +302,47 @@ DELETE /posts/:id
 # Same for other collections
 ```
 
+`PUT`, `PATCH` and `DELETE` without an `:id` only work on object collections such
+as `profile`. On an array collection they answer `404`.
+
 ```
 GET   /profile
 PUT   /profile
 PATCH /profile
 ```
 
-You can use `--path <path>` to add partial path to customize you url.
+Use `--path <path>` to mount everything under a prefix. The value must start
+with `/` and may only contain letters, digits, `-` and `/`; a trailing slash is
+stripped.
 
 ```
 also-json-server --path /api/v1
 ```
 
-will generate the routes like:
+gives:
 
 ```
-GET    api/v1/posts
-GET    api/v1/posts/:id
-POST   api/v1/posts
-PUT    api/v1/posts/:id
-PATCH  api/v1/posts/:id
-DELETE api/v1/posts/:id
+GET    /api/v1/posts
+GET    /api/v1/posts/:id
+POST   /api/v1/posts
+PUT    /api/v1/posts/:id
+PATCH  /api/v1/posts/:id
+DELETE /api/v1/posts/:id
 
 # Same for other collections
 ```
 
+Everything moves under the prefix, auth endpoints included
+(`/api/v1/auth/login`). The index page stays at `/`, and `/posts` answers `404`
+once a prefix is set.
+
 ## Delay Responses
 
-You can use `--delay <auto|ms>` to delay a response for each request to mimic network letancy.
+Use `--delay <auto|ms>` to delay every response and mimic network latency.
 
-`auto` will delay each response from 300ms to 1000ms randomly.
+`auto` picks a random 300–1000 ms per request. A number is a fixed delay in
+milliseconds, capped at 600000 (10 minutes); anything that is neither `auto` nor
+a positive number is ignored.
 
 ## Response format
 
@@ -311,6 +372,8 @@ Paginated requests (`_page`) always return the envelope, whatever `--return-obje
 
 ```json
 {
+  "statusCode": 200,
+  "message": "Success",
   "first": 1,
   "prev": null,
   "next": 2,
@@ -328,25 +391,32 @@ Every error carries the HTTP status code and a `statusCode`/`message` body, whet
 | Status | When |
 |---|---|
 | 400 | malformed JSON body, empty body, duplicate/invalid `id`, invalid reference |
-| 401 | missing/expired token, wrong credentials, logout without a session |
+| 401 | missing or invalid token, wrong credentials, logout without a session |
 | 404 | unknown resource or record, unmatched route |
 | 413 | body larger than 10 MB |
 | 500 | unexpected failure (write error, ...). The message is hidden when `NODE_ENV=production` |
 
 ```json
-{ "statusCode": 400, "message": "Bad request: id (1) exists" }
+{ "statusCode": 400, "message": "Bad request: id (1) exists", "data": { "id": 1 } }
 ```
+
+A `400` caused by the submitted body (duplicate id, non-integer id, invalid
+reference) echoes that body back in `data`, so you can see what was rejected.
 
 ## Params
 
 ### Conditions
 
-- ` ` → `==`
-- `lt` → `<`
-- `lte` → `<=`
-- `gt` → `>`
-- `gte` → `>=`
-- `ne` → `!=`
+Append the operator to the field name. No suffix means equality.
+
+| Suffix | Meaning |
+|---|---|
+| *(none)* | `==` |
+| `_lt` | `<` |
+| `_lte` | `<=` |
+| `_gt` | `>` |
+| `_gte` | `>=` |
+| `_ne` | `!=` |
 
 ```
 GET /posts?views_gt=9000
@@ -354,23 +424,30 @@ GET /posts?views_gt=9000
 
 ### Range
 
-- `start`
-- `end`
-- `limit`
+Slices the array by index. `_end` is exclusive and `_limit` works with or without
+`_start`.
+
+- `_start`
+- `_end`
+- `_limit`
 
 ```
 GET /posts?_start=10&_end=20
 GET /posts?_start=10&_limit=10
+GET /posts?_limit=5
 ```
 
 ### Paginate
 
-- `page`
-- `per_page` (default = 10)
+- `_page`
+- `_per_page` (default = 10)
 
 ```
 GET /posts?_page=1&_per_page=25
 ```
+
+Range and pagination are different things: range returns a plain array,
+pagination returns the envelope shown under [Response format](#response-format).
 
 ### Sort
 
@@ -398,21 +475,15 @@ GET /foo?arr[0]=bar
 GET /posts?_embed=comments
 GET /posts/1?_embed=comments
 
-
 # one to many: embed "one" side
 GET /comments?_embed=post
-
 
 # many to many
 GET /contacts?_embed=groups
 GET /contacts/1?_embed=groups
 GET /groups?_embed=contacts
 GET /groups/1?_embed=contacts
-
-
 ```
-
-Ids are compared as strings when resolving relations, so `postId: 1` and `postId: "1"` both point at post 1.
 
 ## Validation of references
 
@@ -426,29 +497,25 @@ References are only validated when the target collection exists. `externalId`, `
 ## Delete
 
 ```
-## 'many' side related foreign keys will be set to null
+# foreign keys pointing at the deleted record are set to null
 DELETE /posts/1
 
-## cascading delete 'many' side of one-to-many
+# cascade delete the 'many' side of a one-to-many
 DELETE /posts/1?_dependent=comments
 
-## delete a record of many-to-many on any side
-## will remove the relationship automatically
-
-## groups that contact 1 is in will remain, but the relationship 
-## to contact 1 will be removed automatically
+# deleting either side of a many-to-many only removes the relationship,
+# the records on the other side stay
 DELETE /contacts/1
-
-## contacts that is in the group 2 will remain, but the relationship 
-## to the group 2 will be removed automatically
-DELETE /group/2
+DELETE /groups/2
 ```
 
 ## Serving static files
 
-If you create a `./public` directory, JSON Serve will serve its content in addition to the REST API.
+If you create a `./public` directory, also-json-server serves its content in
+addition to the REST API.
 
-You can also add custom directories using `-s/--static` option.
+You can also add custom directories with `-s/--static`, repeatable. Relative paths
+are resolved from the current working directory.
 
 ```sh
 also-json-server -s ./static
@@ -458,7 +525,7 @@ also-json-server -s ./static -s ./node_modules
 ## Notable differences
 
 - `id` is always an integer and will be generated for you if missing. Ids sent as strings (`"7"`) are converted; a non-numeric id (`"abc"`) is rejected with `400`. Non-integer ids found **in the data file** are renumbered on startup and a warning is printed.
-- use `_per_page` with `_page` instead of `_limit` for pagination
+- `_page`/`_per_page` return a paginated envelope, `_start`/`_limit` return a plain array slice
 - `PATCH` on a collection object (`/profile`) merges the body into the stored object; `PUT` replaces it
 - request bodies are capped at 10 MB (`413` beyond that)
 - relations are validated only when the referenced collection exists (see above)
@@ -478,6 +545,12 @@ also-json-server -s ./static -s ./node_modules
 | `POST` with `id: "abc"` | stored as string | `400` |
 | malformed JSON body | `500` | `400` |
 | Node.js | >= 18.3 | >= 20.6 |
+
+## Contributing
+
+See [CONTRIBUTING.md](./CONTRIBUTING.md). The short version: `npm install`,
+`npm run dev`, `npm test`, `npm run lint`, `npm run build`. The pre-commit hook
+runs lint and tests for you.
 
 ## License
 
