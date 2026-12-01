@@ -34,7 +34,7 @@
     "fake"
   ],
   "author": "artman <artman328@gmail.com>",
-  "license": "SEE LICENSE IN ./LICENSE",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/artman328/also-json-server.git"

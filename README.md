@@ -478,3 +478,12 @@ also-json-server -s ./static -s ./node_modules
 | `POST` with `id: "abc"` | stored as string | `400` |
 | malformed JSON body | `500` | `400` |
 | Node.js | >= 18.3 | >= 20.6 |
+
+## License
+
+MIT. See [LICENSE](./LICENSE).
+
+This project is a fork of [json-server](https://github.com/typicode/json-server).
+Its upstream copyright notice is kept in [LICENSE](./LICENSE) next to this
+project's own, which is what MIT requires for the parts derived from it.
+

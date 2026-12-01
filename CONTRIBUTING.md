@@ -1,22 +1,27 @@
-## Agreement
+## Contributing
 
 Thanks for your interest in contributing!
 
-By contributing to this project, you agree to the following:
+By opening a pull request you agree to the following:
 
-1. **Relicensing:** to support the project's sustainability and ensure its longevity, your contributions can be relicensed to any license.
+1. **License of contributions:** your contribution is licensed under the MIT
+   License, the same terms as the rest of the project (see
+   [LICENSE](./LICENSE)). No copyright assignment is required — you keep your
+   copyright, and the MIT notice covers the code.
 
-2. **Ownership Rights:** You confirm you own the rights to your contributed code.
+2. **Ownership:** you confirm you own the rights to the code you contribute, or
+   that it is already available under a compatible license.
 
-3. **Disagreement:** If you disagree with these terms, please create an issue instead. I'll handle the bug or feature request.
-
-4. **Benefits for Contributors:** If your contribution is merged, you'll enjoy the same benefits as a sponsor for one year. This includes using the project in a company context, free of charge.
+3. **Disagreement:** if you disagree with these terms, open an issue instead and
+   describe the bug or feature request. You don't have to send code.
 
 ## License
 
-This project is a fork of [json-server](https://github.com/typicode/json-server) and is distributed under the terms in [LICENSE](./LICENSE) ("Artman's Modified json-server License", use limitation: 2 users). Upstream copyright and license notices apply to the parts derived from json-server.
+MIT. See [LICENSE](./LICENSE).
 
-This doesn't apply to individuals, students, teachers or small teams that stay within the use limitation.
+This project is a fork of [json-server](https://github.com/typicode/json-server),
+which is MIT licensed as well. The upstream copyright notice is kept in
+[LICENSE](./LICENSE), as MIT requires for the parts derived from it.
 
 ## Development
 
