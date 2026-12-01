@@ -1,14 +1,62 @@
 import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
+import type { Server } from 'node:http'
 import { join } from 'node:path'
 import test from 'node:test'
 
-import getPort from 'get-port'
 import { Low, Memory } from 'lowdb'
 import { temporaryDirectory } from 'tempy'
 
 import { createApp } from './app.js'
 import { Data } from './service.js'
+
+/**
+ * Start an app on an OS-assigned port and return its base URL, e.g.
+ * `http://127.0.0.1:51280`.
+ *
+ * Two things here are deliberate, both were flaky-test sources:
+ *
+ * 1. `listen(0)` instead of `get-port`. get-port probes a port, releases it and
+ *    only then do we bind it. On macOS the port it hands back comes out of the
+ *    same ephemeral range outgoing connections draw their source port from, so
+ *    the port can be taken in the gap (and the bind then fails with
+ *    EADDRINUSE). Asking the kernel for port 0 at bind time removes the gap.
+ *
+ * 2. The server is `unref()`'d, never closed. Registering
+ *    `test.after(() => server.close())` from the module body - after the
+ *    runner has already started - is racy: node:test may flush that root hook
+ *    at a moment when the queue looks drained, which kills a server that later
+ *    tests still need. The symptom is exactly one test passing and the rest
+ *    failing with ECONNREFUSED. An unref'd server lets the process exit on its
+ *    own, so there is nothing to clean up.
+ *
+ * `unref()` alone is not enough: a net.Server nobody references can be garbage
+ * collected together with its handle, which silently stops the socket from
+ * accepting connections. So every server is also kept in `servers`.
+ */
+const servers: Server[] = []
+
+async function listen(app: ReturnType<typeof createApp>): Promise<string> {
+  let server: ReturnType<typeof app.listen> | undefined
+  await new Promise<void>((resolve, reject) => {
+    server = app.listen(0, () => {
+      resolve()
+    })
+    server.once('error', reject)
+  })
+
+  if (server === undefined) throw new Error('the test server did not start')
+
+  server.unref()
+  servers.push(server)
+
+  const address = server.address()
+  if (!server.listening || address === null || typeof address === 'string') {
+    throw new Error('the test server is not listening on a TCP port')
+  }
+
+  return `http://127.0.0.1:${address.port}`
+}
 
 type Test = {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -27,8 +75,6 @@ type HTTPMethods =
   | 'PUT'
   | 'OPTIONS'
 
-const port = await getPort()
-
 // Create custom static dir with an html file
 const tmpDir = temporaryDirectory()
 const file = 'file.html'
@@ -45,15 +91,7 @@ db.data = {
   contacts_groups: [{ id: '1', contactId: '1', groupId: '1' }],
 }
 const app = createApp(db, { static: [tmpDir] }, false, '', false, '')
-
-await new Promise<void>((resolve, reject) => {
-  try {
-    const server = app.listen(port, () => resolve())
-    test.after(() => server.close())
-  } catch (err) {
-    reject(err)
-  }
-})
+const appBase = await listen(app)
 
 await test('createApp', async (t) => {
   // URLs
@@ -231,11 +269,11 @@ await test('createApp', async (t) => {
     await t.test(`${tc.method} ${tc.url}`, async () => {
       let response: Response
       if (tc.method === 'GET') {
-        response = await fetch(`http://localhost:${port}${tc.url}`, {
+        response = await fetch(`${appBase}${tc.url}`, {
           method: tc.method,
         })
       } else {
-        response = await fetch(`http://localhost:${port}${tc.url}`, {
+        response = await fetch(`${appBase}${tc.url}`, {
           method: tc.method,
           headers: { 'Content-type': 'application/json' },
           body: JSON.stringify(tc.body),
@@ -254,19 +292,6 @@ await test('createApp', async (t) => {
 // Regression tests: these used to pass on status codes alone while the payload
 // was wrong, so they assert bodies now.
 // ---------------------------------------------------------------------------
-
-async function listen(app: ReturnType<typeof createApp>): Promise<string> {
-  const port = await getPort()
-  await new Promise<void>((resolve) => {
-    const server = app.listen(port, () => {
-      resolve()
-    })
-    test.after(() => {
-      server.close()
-    })
-  })
-  return `http://localhost:${port}`
-}
 
 const JSON_HEADERS = { 'Content-type': 'application/json' }
 
